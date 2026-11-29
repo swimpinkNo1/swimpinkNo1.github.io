@@ -25,7 +25,7 @@
   var gentle = null;
 
   var CELL = 8;
-  var DAMP = 0.984;
+  var DAMP = 0.978;
   var SCALE = 34;
   var MAX_CELLS = 160000;
   var REACH = 15;
@@ -134,9 +134,7 @@
     var cy = (localY / pageH) * (rows - 1);
     sources.push({ x: cx, y: cy });
     if (sources.length > 6) sources.shift();
-    paintDrop(cx, cy, 4.8, 130);
-    var n = sampleNoise(cx, cy);
-    paintDrop(cx + (n - 0.5) * 3.2, cy + (sampleNoise(cx + 2, cy) - 0.5) * 3.2, 2.6, 48);
+    paintDrop(cx, cy, 4.8, 155);
   }
 
   function nearestSource(x, y) {
@@ -148,16 +146,6 @@
       if (dist < best) best = dist;
     }
     return best;
-  }
-
-  function envelope(dist) {
-    var start = 9;
-    var end = 16;
-    if (dist <= start) return 1;
-    if (dist >= end) return 0.1;
-    var t = (dist - start) / (end - start);
-    t = t * t * (3 - 2 * t);
-    return 1 - t * 0.9;
   }
 
   function step() {
@@ -172,38 +160,19 @@
         var up = read[i - w];
         var down = read[i + w];
         var v = (left + right + up + down) * 0.5 - next[i];
-        var mean = (left + right + up + down) * 0.25;
-        v += (mean - read[i]) * 0.06;
-        var dist = nearestSource(x, y);
         var dampHere = DAMP;
-        var fadeStart = REACH * 0.72;
+        var dist = nearestSource(x, y);
+        var fadeStart = REACH * 0.78;
         if (dist > fadeStart) {
-          var t = Math.min(1, (dist - fadeStart) / (REACH * 0.45));
+          var t = Math.min(1, (dist - fadeStart) / (REACH * 0.4));
           t = t * t * (3 - 2 * t);
-          dampHere *= 1 - t * 0.72;
+          dampHere *= 1 - t * 0.62;
         }
         next[i] = v * dampHere;
       }
     }
     curr = next;
     prev = read;
-  }
-
-  function smoothHeight(x, y) {
-    var sum = 0;
-    var count = 0;
-    for (var oy = -1; oy <= 1; oy++) {
-      var yy = y + oy;
-      if (yy < 0 || yy >= rows) continue;
-      var row = yy * cols;
-      for (var ox = -1; ox <= 1; ox++) {
-        var xx = x + ox;
-        if (xx < 0 || xx >= cols) continue;
-        sum += curr[row + xx];
-        count++;
-      }
-    }
-    return sum / count;
   }
 
   function publishMap(now) {
@@ -224,15 +193,17 @@
         var xp = x + 2 < cols ? x + 2 : cols - 1;
         var ym = y > 1 ? y - 2 : 0;
         var yp = y + 2 < rows ? y + 2 : rows - 1;
-        var hx1 = smoothHeight(xp, y);
-        var hx0 = smoothHeight(xm, y);
-        var hy1 = smoothHeight(x, yp);
-        var hy0 = smoothHeight(x, ym);
-        var dx = hx1 - hx0;
-        var dy = hy1 - hy0;
+        var dx = curr[y * cols + xp] - curr[y * cols + xm];
+        var dy = curr[yp * cols + x] - curr[ym * cols + x];
+        var shiftX = dx * 0.36;
+        var shiftY = dy * 0.36;
+        if (shiftX > 32) shiftX = 32;
+        if (shiftX < -32) shiftX = -32;
+        if (shiftY > 32) shiftY = 32;
+        if (shiftY < -32) shiftY = -32;
         var o = i * 4;
-        data[o] = clampByte(128 + dx * 0.34);
-        data[o + 1] = clampByte(128 + dy * 0.34);
+        data[o] = clampByte(128 + shiftX);
+        data[o + 1] = clampByte(128 + shiftY);
         data[o + 2] = 128;
         data[o + 3] = 255;
 
