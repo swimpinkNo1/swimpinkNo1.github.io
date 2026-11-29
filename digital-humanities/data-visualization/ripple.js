@@ -25,9 +25,11 @@
   var gentle = null;
 
   var CELL = 8;
-  var DAMP = 0.986;
+  var DAMP = 0.972;
   var SCALE = 40;
   var MAX_CELLS = 160000;
+  var REACH = 15;
+  var sources = [];
 
   function clampByte(value) {
     if (value < 0) return 0;
@@ -63,6 +65,7 @@
     }
     curr = new Float32Array(cols * rows);
     prev = new Float32Array(cols * rows);
+    sources = [];
     mapCanvas.width = cols;
     mapCanvas.height = rows;
     mapData = mapCtx.createImageData(cols, rows);
@@ -72,7 +75,9 @@
     if (!curr) alloc();
     var cx = (localX / pageW) * (cols - 1);
     var cy = (localY / pageH) * (rows - 1);
-    var radius = 6.4;
+    sources.push({ x: cx, y: cy });
+    if (sources.length > 6) sources.shift();
+    var radius = 4.6;
     var r2 = radius * radius;
     var x0 = Math.max(1, Math.floor(cx - radius));
     var x1 = Math.min(cols - 2, Math.ceil(cx + radius));
@@ -90,6 +95,17 @@
     }
   }
 
+  function nearestSource(x, y) {
+    var best = 1e9;
+    for (var s = 0; s < sources.length; s++) {
+      var dx = x - sources[s].x;
+      var dy = y - sources[s].y;
+      var dist = Math.sqrt(dx * dx + dy * dy);
+      if (dist < best) best = dist;
+    }
+    return best;
+  }
+
   function step() {
     var w = cols;
     var next = prev;
@@ -98,7 +114,10 @@
       var i = y * w + 1;
       for (var x = 1; x < w - 1; x++, i++) {
         var v = (read[i - 1] + read[i + 1] + read[i - w] + read[i + w]) * 0.5 - next[i];
-        next[i] = v * DAMP;
+        var dampHere = DAMP;
+        var dist = nearestSource(x, y);
+        if (dist > REACH) dampHere *= Math.max(0.45, 1 - (dist - REACH) * 0.09);
+        next[i] = v * dampHere;
       }
     }
     curr = next;
@@ -152,14 +171,14 @@
   }
 
   function stamp(pixels, width, height, gx, gy, alpha) {
-    var x0 = Math.max(0, Math.floor(gx - 2));
-    var x1 = Math.min(width - 1, Math.ceil(gx + 2));
-    var y0 = Math.max(0, Math.floor(gy - 2));
-    var y1 = Math.min(height - 1, Math.ceil(gy + 2));
+    var x0 = Math.max(0, Math.floor(gx - 1));
+    var x1 = Math.min(width - 1, Math.ceil(gx + 1));
+    var y0 = Math.max(0, Math.floor(gy - 1));
+    var y1 = Math.min(height - 1, Math.ceil(gy + 1));
     for (var y = y0; y <= y1; y++) {
       for (var x = x0; x <= x1; x++) {
         var p = (y * width + x) * 4;
-        var weight = 1 - Math.min(1, Math.hypot(x - gx, y - gy) / 2.2);
+        var weight = 1 - Math.min(1, Math.hypot(x - gx, y - gy) / 1.15);
         if (weight <= 0) continue;
         var a = alpha * weight;
         pixels[p] = 64;
@@ -251,7 +270,7 @@
       glowCtx.clearRect(0, 0, glow.width, glow.height);
       if (t < 1) {
         var dpr = glow.width / window.innerWidth;
-        var radius = Math.min(window.innerWidth, window.innerHeight) * 0.18 * dpr;
+        var radius = Math.min(window.innerWidth, window.innerHeight) * 0.09 * dpr;
         var gradient = glowCtx.createRadialGradient(x * dpr, y * dpr, 0, x * dpr, y * dpr, radius);
         var alpha = (1 - t) * 0.45;
         gradient.addColorStop(0, "rgba(186, 220, 255, " + alpha + ")");
