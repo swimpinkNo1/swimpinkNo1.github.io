@@ -25,7 +25,14 @@ window.addEventListener("message", function (event) {
 </head>
 <body class="behavioral-ripples">
 <a class="skip" href="#question">Skip to the question</a>
-<canvas id="water-ripples" aria-hidden="true"></canvas>
+<canvas id="water-glow" aria-hidden="true"></canvas>
+<svg class="water-svg" aria-hidden="true" focusable="false">
+  <filter id="water-displace" x="-8%" y="-2%" width="116%" height="104%" color-interpolation-filters="sRGB">
+    <feImage id="water-map" result="map" preserveAspectRatio="none" x="0" y="0" width="100%" height="100%"/>
+    <feDisplacementMap id="water-disp" in="SourceGraphic" in2="map" scale="40" xChannelSelector="R" yChannelSelector="G"/>
+  </filter>
+</svg>
+<div id="water-page">
 
 <header>
   <a class="brand" href="../../index.html">redbloomnook<span>BEHAVIORAL RIPPLES</span></a>
@@ -308,7 +315,8 @@ window.addEventListener("message", function (event) {
   <a href="../../research.html">More research ↗</a>
   <p class="copyright">© 2026 YH. All rights reserved.</p>
 </footer>
-<script src="ripple.js"></script>
+</div>
+<script src="ripple.js?v=water-20261129"></script>
 <script src="../../host-bridge.js" defer></script>
 </body>
 </html>
