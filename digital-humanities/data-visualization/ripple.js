@@ -25,11 +25,12 @@
   var gentle = null;
 
   var CELL = 8;
-  var DAMP = 0.972;
-  var SCALE = 40;
+  var DAMP = 0.984;
+  var SCALE = 34;
   var MAX_CELLS = 160000;
   var REACH = 15;
   var sources = [];
+  var noise = null;
 
   function clampByte(value) {
     if (value < 0) return 0;
@@ -66,9 +67,65 @@
     curr = new Float32Array(cols * rows);
     prev = new Float32Array(cols * rows);
     sources = [];
+    buildNoise();
     mapCanvas.width = cols;
     mapCanvas.height = rows;
     mapData = mapCtx.createImageData(cols, rows);
+  }
+
+  function buildNoise() {
+    noise = new Float32Array(cols * rows);
+    var lattice = 6;
+    var gw = Math.ceil(cols / lattice) + 2;
+    var gh = Math.ceil(rows / lattice) + 2;
+    var grid = new Float32Array(gw * gh);
+    for (var i = 0; i < grid.length; i++) grid[i] = Math.random();
+    for (var y = 0; y < rows; y++) {
+      var gy = y / lattice;
+      var y0 = gy | 0;
+      var ty = gy - y0;
+      ty = ty * ty * (3 - 2 * ty);
+      var row0 = y0 * gw;
+      var row1 = (y0 + 1) * gw;
+      for (var x = 0; x < cols; x++) {
+        var gx = x / lattice;
+        var x0 = gx | 0;
+        var tx = gx - x0;
+        tx = tx * tx * (3 - 2 * tx);
+        var a = grid[row0 + x0] + (grid[row0 + x0 + 1] - grid[row0 + x0]) * tx;
+        var b = grid[row1 + x0] + (grid[row1 + x0 + 1] - grid[row1 + x0]) * tx;
+        noise[y * cols + x] = a + (b - a) * ty;
+      }
+    }
+  }
+
+  function sampleNoise(x, y) {
+    if (x < 0) x = 0;
+    if (y < 0) y = 0;
+    if (x >= cols) x = cols - 1;
+    if (y >= rows) y = rows - 1;
+    return noise[(y | 0) * cols + (x | 0)];
+  }
+
+  function paintDrop(cx, cy, radius, strength) {
+    var rPad = radius * 1.35;
+    var x0 = Math.max(1, Math.floor(cx - rPad));
+    var x1 = Math.min(cols - 2, Math.ceil(cx + rPad));
+    var y0 = Math.max(1, Math.floor(cy - rPad));
+    var y1 = Math.min(rows - 2, Math.ceil(cy + rPad));
+    for (var y = y0; y <= y1; y++) {
+      for (var x = x0; x <= x1; x++) {
+        var dx = x - cx;
+        var dy = y - cy;
+        var d2 = dx * dx + dy * dy;
+        var dist = Math.sqrt(d2);
+        var wobble = 0.86 + sampleNoise(x, y) * 0.28;
+        var edge = radius * wobble;
+        if (dist >= edge) continue;
+        var fall = 0.5 + 0.5 * Math.cos((dist / edge) * Math.PI);
+        curr[y * cols + x] -= fall * strength;
+      }
+    }
   }
 
   function disturb(localX, localY) {
@@ -77,22 +134,9 @@
     var cy = (localY / pageH) * (rows - 1);
     sources.push({ x: cx, y: cy });
     if (sources.length > 6) sources.shift();
-    var radius = 4.6;
-    var r2 = radius * radius;
-    var x0 = Math.max(1, Math.floor(cx - radius));
-    var x1 = Math.min(cols - 2, Math.ceil(cx + radius));
-    var y0 = Math.max(1, Math.floor(cy - radius));
-    var y1 = Math.min(rows - 2, Math.ceil(cy + radius));
-    for (var y = y0; y <= y1; y++) {
-      for (var x = x0; x <= x1; x++) {
-        var dx = x - cx;
-        var dy = y - cy;
-        var d2 = dx * dx + dy * dy;
-        if (d2 > r2) continue;
-        var fall = Math.cos(Math.sqrt(d2) / radius * Math.PI * 0.5);
-        curr[y * cols + x] -= fall * 170;
-      }
-    }
+    paintDrop(cx, cy, 4.8, 130);
+    var n = sampleNoise(cx, cy);
+    paintDrop(cx + (n - 0.5) * 3.2, cy + (sampleNoise(cx + 2, cy) - 0.5) * 3.2, 2.6, 48);
   }
 
   function nearestSource(x, y) {
@@ -106,6 +150,16 @@
     return best;
   }
 
+  function envelope(dist) {
+    var start = 9;
+    var end = 16;
+    if (dist <= start) return 1;
+    if (dist >= end) return 0.1;
+    var t = (dist - start) / (end - start);
+    t = t * t * (3 - 2 * t);
+    return 1 - t * 0.9;
+  }
+
   function step() {
     var w = cols;
     var next = prev;
@@ -113,10 +167,21 @@
     for (var y = 1; y < rows - 1; y++) {
       var i = y * w + 1;
       for (var x = 1; x < w - 1; x++, i++) {
-        var v = (read[i - 1] + read[i + 1] + read[i - w] + read[i + w]) * 0.5 - next[i];
-        var dampHere = DAMP;
+        var left = read[i - 1];
+        var right = read[i + 1];
+        var up = read[i - w];
+        var down = read[i + w];
+        var v = (left + right + up + down) * 0.5 - next[i];
+        var mean = (left + right + up + down) * 0.25;
+        v += (mean - read[i]) * 0.06;
         var dist = nearestSource(x, y);
-        if (dist > REACH) dampHere *= Math.max(0.45, 1 - (dist - REACH) * 0.09);
+        var dampHere = DAMP;
+        var fadeStart = REACH * 0.72;
+        if (dist > fadeStart) {
+          var t = Math.min(1, (dist - fadeStart) / (REACH * 0.45));
+          t = t * t * (3 - 2 * t);
+          dampHere *= 1 - t * 0.72;
+        }
         next[i] = v * dampHere;
       }
     }
@@ -124,7 +189,24 @@
     prev = read;
   }
 
-  function publishMap() {
+  function smoothHeight(x, y) {
+    var sum = 0;
+    var count = 0;
+    for (var oy = -1; oy <= 1; oy++) {
+      var yy = y + oy;
+      if (yy < 0 || yy >= rows) continue;
+      var row = yy * cols;
+      for (var ox = -1; ox <= 1; ox++) {
+        var xx = x + ox;
+        if (xx < 0 || xx >= cols) continue;
+        sum += curr[row + xx];
+        count++;
+      }
+    }
+    return sum / count;
+  }
+
+  function publishMap(now) {
     var data = mapData.data;
     var peak = 0;
     var rect = page.getBoundingClientRect();
@@ -142,24 +224,31 @@
         var xp = x + 2 < cols ? x + 2 : cols - 1;
         var ym = y > 1 ? y - 2 : 0;
         var yp = y + 2 < rows ? y + 2 : rows - 1;
-        var dx = curr[y * cols + xp] - curr[y * cols + xm];
-        var dy = curr[yp * cols + x] - curr[ym * cols + x];
+        var hx1 = smoothHeight(xp, y);
+        var hx0 = smoothHeight(xm, y);
+        var hy1 = smoothHeight(x, yp);
+        var hy0 = smoothHeight(x, ym);
+        var dx = hx1 - hx0;
+        var dy = hy1 - hy0;
         var o = i * 4;
-        data[o] = clampByte(128 + dx * 0.42);
-        data[o + 1] = clampByte(128 + dy * 0.42);
+        data[o] = clampByte(128 + dx * 0.34);
+        data[o + 1] = clampByte(128 + dy * 0.34);
         data[o + 2] = 128;
         data[o + 3] = 255;
 
         var slope = Math.hypot(dx, dy);
-        var crest = Math.min(90, slope * 1.15);
-        if (crest < 3) continue;
+        var lift = h > 0 ? h : 0;
+        if (slope < 1.2 && lift < 3) continue;
+        var shimmer = 0.75 + 0.25 * Math.sin(now * 0.006 + noise[i] * 8);
+        var alpha = Math.min(160, slope * 1.7 + lift * 0.35) * shimmer;
+        if (alpha < 8) continue;
         var screenX = rect.left + ((x + 0.5) / cols) * pageW;
         var screenY = rect.top + ((y + 0.5) / rows) * pageH;
         if (screenX < -20 || screenY < -20 || screenX > window.innerWidth + 20 || screenY > window.innerHeight + 20) continue;
         var gx = (screenX / window.innerWidth) * gw;
         var gy = (screenY / window.innerHeight) * gh;
-        var alpha = Math.min(220, crest * 2.6);
-        stamp(gpx, gw, gh, gx, gy, alpha);
+        var hot = lift > 8;
+        stamp(gpx, gw, gh, gx, gy, alpha, hot ? 214 : 96, hot ? 232 : 168, 255);
       }
     }
     mapCtx.putImageData(mapData, 0, 0);
@@ -170,7 +259,7 @@
     return peak;
   }
 
-  function stamp(pixels, width, height, gx, gy, alpha) {
+  function stamp(pixels, width, height, gx, gy, alpha, red, green, blue) {
     var x0 = Math.max(0, Math.floor(gx - 1));
     var x1 = Math.min(width - 1, Math.ceil(gx + 1));
     var y0 = Math.max(0, Math.floor(gy - 1));
@@ -181,9 +270,9 @@
         var weight = 1 - Math.min(1, Math.hypot(x - gx, y - gy) / 1.15);
         if (weight <= 0) continue;
         var a = alpha * weight;
-        pixels[p] = 64;
-        pixels[p + 1] = 142;
-        pixels[p + 2] = 255;
+        pixels[p] = red;
+        pixels[p + 1] = green;
+        pixels[p + 2] = blue;
         pixels[p + 3] = Math.min(255, pixels[p + 3] + a);
       }
     }
@@ -207,10 +296,10 @@
       return;
     }
     var frameStart = performance.now();
-    var peak = publishMap();
+    var peak = publishMap(now);
     if (performance.now() - frameStart > 22) skipPublish = true;
     var age = now - startedAt;
-    if ((peak < 1.5 && age > 900) || age > 3400) {
+    if ((peak < 0.7 && age > 1600) || age > 5200) {
       stopWave();
       return;
     }
