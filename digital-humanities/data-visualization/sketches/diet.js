@@ -104,6 +104,8 @@ let legendRegularTextSize = 13;
 const tooltipTextSize = 12;
 const tooltipLineHeight = tooltipTextSize * 1.4;
 const tooltipPadding = 10;
+let pinnedDay = null;
+let suppressDay = null;
 
 // --- Setup function ---
 let legendTop = 0;
@@ -274,6 +276,7 @@ function getMoodColor(moodScore) {
 // --- Draw function ---
 function draw() {
   background(backgroundColor);
+  if (typeof publishSketchReady === 'function') publishSketchReady('diet');
 
   // Check essential layout variables are calculated
   if (typeof cellSize === 'undefined' || cellSize <= 0) {
@@ -304,6 +307,9 @@ function draw() {
 
   // --- Draw the Donut Grid ---
   let hoveredData = null;
+  let dayPointer = false;
+  let pointerDay = dietDayAt(mouseX, mouseY);
+  if (suppressDay && pointerDay !== suppressDay) suppressDay = null;
 
   if (dailyData.length > 0) {
       for (let i = 0; i < dailyData.length; i++) {
@@ -330,14 +336,18 @@ function draw() {
 
         let donutColor = getMoodColor(day.mood);
 
-        // --- Hover Check & Scale Update ---
-        let d = dist(mouseX, mouseY, cx, cy);
-        let isHovering = d < oRadius && mouseX < vizWidth;
-        day.targetScale = isHovering ? hoverScaleFactor : 1.0;
+        // The whole cell is the target so a tap lands even when the ring is small.
+        let overDay = mouseX >= cx - cellSize / 2 && mouseX <= cx + cellSize / 2 && mouseY >= cy - cellSize / 2 && mouseY <= cy + cellSize / 2;
+        if (overDay) dayPointer = true;
+        if (day === suppressDay) overDay = false;
+        let showFill = overDay || day === pinnedDay;
+        day.targetScale = overDay ? hoverScaleFactor : 1.0;
         day.currentScale = lerp(day.currentScale, day.targetScale, scaleEasing);
+        day.tipX = cx;
+        day.tipY = cy;
 
         // --- Draw Donut ---
-        drawDonut(cx, cy, oRadius, iRadius, donutColor, day.sprinkleData, sprinkleSize, ringStrokeWeight, day.currentScale, isHovering, day.fillRatio);
+        drawDonut(cx, cy, oRadius, iRadius, donutColor, day.sprinkleData, sprinkleSize, ringStrokeWeight, day.currentScale, showFill, day.fillRatio);
 
         // Draw Day Number (only if space allows)
         if (iRadius * day.currentScale > 5 && day.currentScale > 0.5) { // Check scaled radius and minimum scale
@@ -349,24 +359,25 @@ function draw() {
            pop();
         }
 
-        // --- Store Hover Info ---
-        if (isHovering) { hoveredData = day; }
+        if (overDay) hoveredData = day;
       }
   }
 
   // --- Draw Legend ---
   drawLegend();
+  cursor(dayPointer ? 'pointer' : 'default');
 
-  // --- Draw Tooltip (if hovering) ---
-  if (hoveredData) { drawTooltip(hoveredData); }
+  // Hover previews. A pinned day keeps its tooltip and ring fill after the pointer leaves.
+  if (hoveredData) drawTooltip(hoveredData);
+  else if (pinnedDay) drawTooltip(pinnedDay, { x: pinnedDay.tipX, y: pinnedDay.tipY });
 }
 
 
 /**
  * Draws a single scaled donut with static sprinkles.
- * Fill is drawn INSIDE this function when isHovering is true.
+ * The eating-time fill is drawn when the day is hovered or pinned.
  */
-function drawDonut(cx, cy, oRadius, iRadius, donutColor, sprinkleData, sSize, rStrokeWeight, scaleFactor, isHovering, fillRatio) {
+function drawDonut(cx, cy, oRadius, iRadius, donutColor, sprinkleData, sSize, rStrokeWeight, scaleFactor, showFill, fillRatio) {
     // Avoid drawing if radius is invalid (e.g., due to extreme aspect ratios)
     if (oRadius <= 0 || iRadius <= 0 || isNaN(oRadius) || isNaN(iRadius)) {
         return;
@@ -394,8 +405,7 @@ function drawDonut(cx, cy, oRadius, iRadius, donutColor, sprinkleData, sSize, rS
       }
     }
 
-    // 2. Draw Hover Fill (if applicable)
-    if (isHovering && fillRatio > 0.01) {
+    if (showFill && fillRatio > 0.01) {
         let fillHeight = fillRatio * oRadius * 2;
         let fillRectY = oRadius - fillHeight;
         push();
@@ -472,14 +482,13 @@ function drawLegend() {
 
     // --- Fill Legend ---
     textSize(legendSectionTitleSize);
-    text("Fill (on hover) = Eating Time:", 0, currentY);
+    text("Fill = Eating Time:", 0, currentY);
     currentY += lineSpacing; textSize(legendRegularTextSize);
     text(`(${minEating?.toFixed(1) ?? 'N/A'} to ${maxEating?.toFixed(1) ?? 'N/A'} hours)`, indent, currentY);
     currentY += sectionSpacing;
 
-     // --- Hover Instruction ---
      textSize(legendRegularTextSize);
-     text("Hover over a donut", 0, currentY);
+     text("Hover or tap a day", 0, currentY);
      currentY += lineSpacing * 0.8;
      text("to see details", indent, currentY);
 
@@ -487,7 +496,39 @@ function drawLegend() {
 }
 
 // --- Tooltip drawing function (FIXED SIZE & DYNAMIC CALCULATION) ---
-function drawTooltip(data) {
+function dietDayAt(px, py) {
+  if (!cellSize || cellSize <= 0) return null;
+  for (let i = 0; i < dailyData.length; i++) {
+    let gridIndex = startDayOffset + i;
+    let col = gridIndex % numCols;
+    let gridRow = floor(gridIndex / numCols);
+    let cx = gridStartX + col * (cellSize + gridPadding) + cellSize / 2;
+    let cy = gridStartY + gridRow * (cellSize + gridPadding) + cellSize / 2;
+    if (px >= cx - cellSize / 2 && px <= cx + cellSize / 2 && py >= cy - cellSize / 2 && py <= cy + cellSize / 2) {
+      return dailyData[i];
+    }
+  }
+  return null;
+}
+
+function mouseClicked(event) {
+  if (typeof sketchEventOnCanvas === 'function' && !sketchEventOnCanvas(event)) return;
+  if (typeof RIGHT !== 'undefined' && mouseButton === RIGHT) return;
+  let point = (typeof sketchEventPoint === 'function') ? sketchEventPoint(event) : { x: mouseX, y: mouseY };
+  let hit = dietDayAt(point.x, point.y);
+  if (!hit) {
+    pinnedDay = null;
+    suppressDay = null;
+  } else if (hit === pinnedDay) {
+    pinnedDay = null;
+    suppressDay = hit;
+  } else {
+    pinnedDay = hit;
+    suppressDay = null;
+  }
+}
+
+function drawTooltip(data, anchor) {
     const fixedTextSize = 12;
     const fixedLineHeight = fixedTextSize * 1.4;
     const fixedPadding = 10;
@@ -506,15 +547,16 @@ function drawTooltip(data) {
     let tooltipWidth = maxWidth + 2 * fixedPadding;
     let tooltipHeight = textHeight + 2 * fixedPadding;
 
-    let tooltipX = mouseX + 15;
-    let tooltipY = mouseY + 15;
-    // Prevent tooltip going off screen
-    if (tooltipX + tooltipWidth > width) { tooltipX = mouseX - tooltipWidth - 15; }
-    if (tooltipX > legendStartX - tooltipWidth - 20 && mouseX > legendStartX - 20) {
-         tooltipX = mouseX - tooltipWidth - 15; // Prevent overlap with legend
-    }
-    if (tooltipY + tooltipHeight > height) { tooltipY = mouseY - tooltipHeight - 15; }
-     tooltipY = max(tooltipY, 10); // Prevent going off top
+    let ax = anchor ? anchor.x : mouseX;
+    let ay = anchor ? anchor.y : mouseY;
+    let tooltipX = ax + 15;
+    let tooltipY = ay + 15;
+    if (tooltipX + tooltipWidth > width - 8) tooltipX = ax - tooltipWidth - 15;
+    if (!legendBelow && tooltipX + tooltipWidth > legendStartX - 12) tooltipX = ax - tooltipWidth - 15;
+    if (tooltipY + tooltipHeight > height - 8) tooltipY = ay - tooltipHeight - 15;
+    if (tooltipX < 8) tooltipX = 8;
+    if (tooltipY < 8) tooltipY = 8;
+    if (tooltipX + tooltipWidth > width - 8) tooltipX = max(8, width - 8 - tooltipWidth);
 
     // Draw background
     fill(50, 50, 50, 235); noStroke();

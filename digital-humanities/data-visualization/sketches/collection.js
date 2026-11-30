@@ -115,6 +115,8 @@ const fixedRandomSeed = 54321;
 
 // --- Interaction & Filter ---
 let hoveredDayIndex = -1;
+let pinnedDayIndex = -1;
+let suppressDayIndex = -1;
 let activeFilterIndex = -1;
 const filters = [
     { label: 'Mood score > 6',       condition: (day) => day.mood > 6 },
@@ -292,6 +294,7 @@ function regenerateRipplesForDay(dayObject, sqX, sqY, sqSize) {
 // --- Draw function ---
 function draw() {
     background(bgColor); // <<< CONFIRMED: Using bgColor variable here
+    if (typeof publishSketchReady === 'function') publishSketchReady('collection');
     if (typeof squareSize === 'undefined' || squareSize <= 0 || dailyData.length === 0 || !gridStartY || !canvasHeight) {
         fill(0); textSize(20); textAlign(CENTER, CENTER);
         text("Loading / Calculating Layout...", width/2, height/2);
@@ -300,6 +303,8 @@ function draw() {
 
     drawLegend();
     hoveredDayIndex = -1;
+    let dayPointer = false;
+    if (suppressDayIndex !== -1 && dayIndexAt(mouseX, mouseY) !== suppressDayIndex) suppressDayIndex = -1;
 
     // --- Draw Grid Cells ---
     for (let i = 0; i < dailyData.length; i++) {
@@ -319,9 +324,12 @@ function draw() {
         let currentMoodColor = getMoodColor(day.mood);
         let displayMoodColor = useGrayscale ? getGrayscaleColor(currentMoodColor) : currentMoodColor;
 
-        // Hover Check
-        if (!useGrayscale && mouseX >= sqX && mouseX <= sqX + squareSize && mouseY >= sqY && mouseY <= sqY + squareSize) {
-            hoveredDayIndex = i;
+        // Hover previews a day. A pinned day keeps its outline after the pointer leaves.
+        let overSquare = mouseX >= sqX && mouseX <= sqX + squareSize && mouseY >= sqY && mouseY <= sqY + squareSize;
+        if (overSquare) dayPointer = true;
+        if (i === suppressDayIndex) overSquare = false;
+        if (overSquare && !useGrayscale) hoveredDayIndex = i;
+        if ((overSquare && !useGrayscale) || i === pinnedDayIndex) {
             stroke(0, 50); strokeWeight(1.5);
         } else {
             noStroke();
@@ -363,10 +371,11 @@ function draw() {
     noStroke();
 
     drawFilterOptions();
-    if (hoveredDayIndex !== -1) {
-        if (dailyData[hoveredDayIndex]) {
-             drawTooltip(dailyData[hoveredDayIndex]);
-        }
+    cursor(dayPointer ? 'pointer' : 'default');
+    let detailIndex = hoveredDayIndex !== -1 ? hoveredDayIndex : pinnedDayIndex;
+    if (detailIndex !== -1 && dailyData[detailIndex]) {
+        if (hoveredDayIndex === -1) drawTooltip(dailyData[detailIndex], squareCenter(detailIndex));
+        else drawTooltip(dailyData[detailIndex]);
     }
 }
 
@@ -522,15 +531,64 @@ function drawFilterOptions() {
     textFont('sans-serif'); pop();
 }
 
+function squareBox(i) {
+    let col = i % numCols;
+    let gridRow = floor(i / numCols);
+    let cellX = gridStartX + col * (cellDrawWidth + gridPadding);
+    let cellY = gridStartY + gridRow * (cellDrawHeight + gridPadding);
+    return {
+        x: cellX + (cellDrawWidth - squareSize) / 2,
+        y: cellY + (cellDrawHeight - squareSize) / 2,
+        s: squareSize
+    };
+}
+
+function squareCenter(i) {
+    let box = squareBox(i);
+    return { x: box.x + box.s / 2, y: box.y + box.s / 2 };
+}
+
+function dayIndexAt(px, py) {
+    if (!squareSize || squareSize <= 0) return -1;
+    for (let i = 0; i < dailyData.length; i++) {
+        let box = squareBox(i);
+        if (px >= box.x && px <= box.x + box.s && py >= box.y && py <= box.y + box.s) return i;
+    }
+    return -1;
+}
+
+function hitFilter(px, py) {
+    for (let b of filterOptionBoxes) {
+        if (px >= b.x && px <= b.x + b.w && py >= b.y && py <= b.y + b.h) return b;
+    }
+    return null;
+}
+
 // --- mousePressed ---
 function mousePressed() {
-    for(let b of filterOptionBoxes){
-        if(mouseX>=b.x && mouseX<=b.x+b.w && mouseY>=b.y && mouseY<=b.y+b.h){
-            if(activeFilterIndex === b.index){ activeFilterIndex = -1; } // Toggle off
-            else { activeFilterIndex = b.index; } // Set new filter
-            console.log("Filter:", activeFilterIndex === -1 ? "None" : filters[activeFilterIndex].label);
-            return; // Stop checking after finding a match
-        }
+    let box = hitFilter(mouseX, mouseY);
+    if (!box) return;
+    if (activeFilterIndex === box.index) activeFilterIndex = -1;
+    else activeFilterIndex = box.index;
+    console.log("Filter:", activeFilterIndex === -1 ? "None" : filters[activeFilterIndex].label);
+}
+
+// Click or tap pins the day's details. The same day, or empty canvas, clears it.
+function mouseClicked(event) {
+    if (typeof sketchEventOnCanvas === 'function' && !sketchEventOnCanvas(event)) return;
+    if (typeof RIGHT !== 'undefined' && mouseButton === RIGHT) return;
+    let point = (typeof sketchEventPoint === 'function') ? sketchEventPoint(event) : { x: mouseX, y: mouseY };
+    if (hitFilter(point.x, point.y)) return;
+    let hit = dayIndexAt(point.x, point.y);
+    if (hit === -1) {
+        pinnedDayIndex = -1;
+        suppressDayIndex = -1;
+    } else if (hit === pinnedDayIndex) {
+        pinnedDayIndex = -1;
+        suppressDayIndex = hit;
+    } else {
+        pinnedDayIndex = hit;
+        suppressDayIndex = -1;
     }
 }
 
@@ -624,7 +682,7 @@ function drawLegend() {
     text("Interaction:", rightColX, currentY); textStyle(NORMAL);
     currentY += titleSpacing * 0.9;
     textSize(legendRegularTextSize); textAlign(LEFT, TOP);
-    text("Hover square for details.", rightColX + indent, currentY); currentY += lineSpacing;
+    text("Hover or tap a square.", rightColX + indent, currentY); currentY += lineSpacing;
     const interactionLine = "Click buttons below grid to highlight days.";
     if (stackLegend) text(interactionLine, rightColX + indent, currentY, canvasWidth - rightColX - indent - legendMarginX);
     else text(interactionLine, rightColX + indent, currentY);
@@ -638,11 +696,12 @@ function drawActivityKey(activity, x, y, boxSize, textGap) {
 }
 
 // --- Tooltip drawing function ---
-function drawTooltip(dayData) {
+function drawTooltip(dayData, anchor) {
     push();
     let lines = []; lines.push(`Date: ${dayData.date}`); lines.push(`Mood: ${dayData.mood.toFixed(1)} / 10`); lines.push("--------------------"); let activityCount = 0; for (let act of activities) { let hours = dayData[act.key]; if (hours !== undefined && hours > 0) { lines.push(`${act.name.split(' (')[0]}: ${hours.toFixed(1)} h`); activityCount++; } } if (activityCount === 0) { lines.push("(No activities logged > 0h)"); }
     textSize(tooltipTextSize); textFont('Arial'); let maxWidth = 0; for (const line of lines) { maxWidth = max(maxWidth, textWidth(line)); } let textHeight = (lines.length -1) * tooltipLineHeight + tooltipTextSize; let tooltipWidth = maxWidth + 2 * tooltipPadding; let tooltipHeight = textHeight + 2 * tooltipPadding;
-    let tooltipX = mouseX + 15; let tooltipY = mouseY + 15; if (tooltipX + tooltipWidth > canvasWidth - 10) { tooltipX = mouseX - tooltipWidth - 15; } if (tooltipX < 10) { tooltipX = 10; } if (tooltipY + tooltipHeight > canvasHeight - 10) { tooltipY = mouseY - tooltipHeight - 15; } if (tooltipY < 10) { tooltipY = 10; }
+    let ax = anchor ? anchor.x : mouseX; let ay = anchor ? anchor.y : mouseY;
+    let tooltipX = ax + 15; let tooltipY = ay + 15; if (tooltipX + tooltipWidth > canvasWidth - 10) { tooltipX = ax - tooltipWidth - 15; } if (tooltipX < 10) { tooltipX = 10; } if (tooltipY + tooltipHeight > canvasHeight - 10) { tooltipY = ay - tooltipHeight - 15; } if (tooltipY < 10) { tooltipY = 10; }
     fill(40, 40, 40, 240); noStroke(); rect(tooltipX, tooltipY, tooltipWidth, tooltipHeight, 5);
     fill(250); textAlign(LEFT, TOP); for (let i = 0; i < lines.length; i++) { text(lines[i], tooltipX + tooltipPadding, tooltipY + tooltipPadding + i * tooltipLineHeight); }
     textFont('sans-serif'); pop();
