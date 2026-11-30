@@ -29,29 +29,22 @@ body.behavioral-ripples h3 {
 }
 
 #water-page {
+  position: relative;
   background: var(--ivory, #f1efe9);
 }
 
-#water-page.waving {
-  filter: url(#water-displace);
-  will-change: filter;
+#water-page > header,
+#water-page > main,
+#water-page > footer {
+  position: relative;
+  z-index: 1;
 }
 
-#water-glow {
-  position: fixed;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  pointer-events: none;
-  z-index: 6;
-  filter: blur(16px);
-}
-
-.water-svg {
+.water-ripple {
   position: absolute;
-  width: 0;
-  height: 0;
-  overflow: hidden;
+  pointer-events: none;
+  z-index: 0;
+  filter: blur(5px);
 }
 
 .hero {
@@ -366,11 +359,7 @@ body.behavioral-ripples footer .copyright {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  #water-page.waving {
-    filter: none;
-  }
-
-  #water-glow {
-    filter: blur(16px);
+  .water-ripple {
+    display: none;
   }
 }
