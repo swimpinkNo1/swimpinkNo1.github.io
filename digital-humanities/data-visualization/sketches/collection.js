@@ -116,6 +116,7 @@ const fixedRandomSeed = 54321;
 // --- Interaction & Filter ---
 let hoveredDayIndex = -1;
 let pinnedDayIndex = -1;
+let suppressDayIndex = -1;
 let activeFilterIndex = -1;
 const filters = [
     { label: 'Mood score > 6',       condition: (day) => day.mood > 6 },
@@ -303,6 +304,7 @@ function draw() {
     drawLegend();
     hoveredDayIndex = -1;
     let dayPointer = false;
+    if (suppressDayIndex !== -1 && dayIndexAt(mouseX, mouseY) !== suppressDayIndex) suppressDayIndex = -1;
 
     // --- Draw Grid Cells ---
     for (let i = 0; i < dailyData.length; i++) {
@@ -325,6 +327,7 @@ function draw() {
         // Hover previews a day. A pinned day keeps its outline after the pointer leaves.
         let overSquare = mouseX >= sqX && mouseX <= sqX + squareSize && mouseY >= sqY && mouseY <= sqY + squareSize;
         if (overSquare) dayPointer = true;
+        if (i === suppressDayIndex) overSquare = false;
         if (overSquare && !useGrayscale) hoveredDayIndex = i;
         if ((overSquare && !useGrayscale) || i === pinnedDayIndex) {
             stroke(0, 50); strokeWeight(1.5);
@@ -577,8 +580,16 @@ function mouseClicked(event) {
     let point = (typeof sketchEventPoint === 'function') ? sketchEventPoint(event) : { x: mouseX, y: mouseY };
     if (hitFilter(point.x, point.y)) return;
     let hit = dayIndexAt(point.x, point.y);
-    if (hit === -1 || hit === pinnedDayIndex) pinnedDayIndex = -1;
-    else pinnedDayIndex = hit;
+    if (hit === -1) {
+        pinnedDayIndex = -1;
+        suppressDayIndex = -1;
+    } else if (hit === pinnedDayIndex) {
+        pinnedDayIndex = -1;
+        suppressDayIndex = hit;
+    } else {
+        pinnedDayIndex = hit;
+        suppressDayIndex = -1;
+    }
 }
 
 // --- Legend drawing function ---

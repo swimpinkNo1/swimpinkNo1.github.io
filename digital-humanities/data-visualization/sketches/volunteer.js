@@ -67,6 +67,7 @@ let filteredDayData = [];
 let dayRipples = [];
 let hoveredData = null;
 let pinnedDayId = null;
+let suppressDayId = null;
 let volunteeringColor;
 let desiredCellWidth = 110;
 let desiredCellHeight = 110;
@@ -254,6 +255,11 @@ function draw() {
         hoveredData = null;
         let dayPointer = false;
         let pinnedRipple = null;
+        let pointerRipple = null;
+        for (let i = 0; i < dayRipples.length; i++) {
+            if (rippleContains(dayRipples[i], mouseX, mouseY)) { pointerRipple = dayRipples[i]; break; }
+        }
+        if (suppressDayId !== null && !(pointerRipple && pointerRipple.dayData && pointerRipple.dayData.id === suppressDayId)) suppressDayId = null;
         drawLegend();
         if (dayRipples.length === 0 && filteredDayData.length === 0) {
             fill(100); textAlign(CENTER, CENTER); textSize(16);
@@ -266,8 +272,10 @@ function draw() {
             let ripple = dayRipples[i];
             if (!ripple || typeof ripple.update !== 'function' || typeof ripple.display !== 'function') { continue; }
             let over = rippleContains(ripple, mouseX, mouseY);
+            if (over) dayPointer = true;
+            if (suppressDayId !== null && ripple.dayData && ripple.dayData.id === suppressDayId) over = false;
             let held = pinnedDayId !== null && ripple.dayData && ripple.dayData.id === pinnedDayId;
-            if (over) { hoveredData = ripple.dayData; dayPointer = true; }
+            if (over) hoveredData = ripple.dayData;
             if (held) pinnedRipple = ripple;
             ripple.isHovered = over || held;
             ripple.update();
@@ -306,8 +314,16 @@ function mouseClicked(event) {
   for (let i = 0; i < dayRipples.length; i++) {
     if (rippleContains(dayRipples[i], point.x, point.y)) { hit = dayRipples[i].dayData; break; }
   }
-  if (!hit || hit.id === pinnedDayId) pinnedDayId = null;
-  else pinnedDayId = hit.id;
+  if (!hit) {
+    pinnedDayId = null;
+    suppressDayId = null;
+  } else if (hit.id === pinnedDayId) {
+    pinnedDayId = null;
+    suppressDayId = hit.id;
+  } else {
+    pinnedDayId = hit.id;
+    suppressDayId = null;
+  }
 }
 
 function drawTooltip(data, anchor) {

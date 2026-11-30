@@ -105,6 +105,7 @@ const tooltipTextSize = 12;
 const tooltipLineHeight = tooltipTextSize * 1.4;
 const tooltipPadding = 10;
 let pinnedDay = null;
+let suppressDay = null;
 
 // --- Setup function ---
 let legendTop = 0;
@@ -307,6 +308,8 @@ function draw() {
   // --- Draw the Donut Grid ---
   let hoveredData = null;
   let dayPointer = false;
+  let pointerDay = dietDayAt(mouseX, mouseY);
+  if (suppressDay && pointerDay !== suppressDay) suppressDay = null;
 
   if (dailyData.length > 0) {
       for (let i = 0; i < dailyData.length; i++) {
@@ -336,6 +339,7 @@ function draw() {
         // The whole cell is the target so a tap lands even when the ring is small.
         let overDay = mouseX >= cx - cellSize / 2 && mouseX <= cx + cellSize / 2 && mouseY >= cy - cellSize / 2 && mouseY <= cy + cellSize / 2;
         if (overDay) dayPointer = true;
+        if (day === suppressDay) overDay = false;
         let showFill = overDay || day === pinnedDay;
         day.targetScale = overDay ? hoverScaleFactor : 1.0;
         day.currentScale = lerp(day.currentScale, day.targetScale, scaleEasing);
@@ -512,8 +516,16 @@ function mouseClicked(event) {
   if (typeof RIGHT !== 'undefined' && mouseButton === RIGHT) return;
   let point = (typeof sketchEventPoint === 'function') ? sketchEventPoint(event) : { x: mouseX, y: mouseY };
   let hit = dietDayAt(point.x, point.y);
-  if (!hit || hit === pinnedDay) pinnedDay = null;
-  else pinnedDay = hit;
+  if (!hit) {
+    pinnedDay = null;
+    suppressDay = null;
+  } else if (hit === pinnedDay) {
+    pinnedDay = null;
+    suppressDay = hit;
+  } else {
+    pinnedDay = hit;
+    suppressDay = null;
+  }
 }
 
 function drawTooltip(data, anchor) {

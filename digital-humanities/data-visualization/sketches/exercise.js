@@ -83,6 +83,7 @@ let grayMarkerColor;
 // Interaction
 let hoveredDataIndex = -1;
 let pinnedDataIndex = -1;
+let suppressDataIndex = -1;
 
 // Filter Logic
 let activeFilterIndex = -1;
@@ -213,8 +214,10 @@ function draw() {
         }
     }
 
-    hoveredDataIndex = exerciseIndexAt(mouseX, mouseY);
-    cursor(hoveredDataIndex !== -1 ? 'pointer' : 'default');
+    let pointerIndex = exerciseIndexAt(mouseX, mouseY);
+    cursor(pointerIndex !== -1 ? 'pointer' : 'default');
+    if (suppressDataIndex !== -1 && pointerIndex !== suppressDataIndex) suppressDataIndex = -1;
+    hoveredDataIndex = pointerIndex === suppressDataIndex ? -1 : pointerIndex;
     if (pinnedDataIndex !== -1) drawExerciseGuide(pinnedDataIndex);
     if (hoveredDataIndex !== -1 && hoveredDataIndex !== pinnedDataIndex) drawExerciseGuide(hoveredDataIndex);
 
@@ -399,8 +402,16 @@ function mouseClicked(event) {
     let point = (typeof sketchEventPoint === 'function') ? sketchEventPoint(event) : { x: mouseX, y: mouseY };
     if (hitExerciseFilter(point.x, point.y)) return;
     let hit = exerciseIndexAt(point.x, point.y);
-    if (hit === -1 || hit === pinnedDataIndex) pinnedDataIndex = -1;
-    else pinnedDataIndex = hit;
+    if (hit === -1) {
+        pinnedDataIndex = -1;
+        suppressDataIndex = -1;
+    } else if (hit === pinnedDataIndex) {
+        pinnedDataIndex = -1;
+        suppressDataIndex = hit;
+    } else {
+        pinnedDataIndex = hit;
+        suppressDataIndex = -1;
+    }
 }
 
 // --- Legend drawing function (Increased Spacing) ---
