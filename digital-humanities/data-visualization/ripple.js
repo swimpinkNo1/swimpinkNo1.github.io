@@ -22,9 +22,9 @@
   canvas.dataset.mode = gl && renderer.draw ? (renderer.clear ? "webgl" : "canvas") : "canvas";
 
   var CELL = 5;
-  var C2 = 0.042;
   var SUBSTEPS = 2;
-  var DAMP = 0.9982;
+  var DAMP = 0.9976;
+  var waveC2 = 0.1;
   var cols = 0;
   var rows = 0;
   var height = null;
@@ -46,17 +46,16 @@
     return !!target.closest("p, li, h1, h2, h3, h4, figcaption, blockquote");
   }
 
-  function hash(x, y) {
-    var n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453;
-    return n - Math.floor(n);
-  }
-
   function alloc() {
     var dpr = Math.min(window.devicePixelRatio || 1, 1.5);
     var viewW = Math.max(1, window.innerWidth);
     var viewH = Math.max(1, window.innerHeight);
     cols = Math.max(28, Math.round(viewW / CELL));
     rows = Math.max(28, Math.round(viewH / CELL));
+    var cellsPerStep = (0.15 * viewW) / CELL / (60 * SUBSTEPS);
+    waveC2 = cellsPerStep * cellsPerStep;
+    if (waveC2 > 0.18) waveC2 = 0.18;
+    if (waveC2 < 0.008) waveC2 = 0.008;
     height = new Float32Array(cols * rows);
     prev = new Float32Array(cols * rows);
     next = new Float32Array(cols * rows);
@@ -76,24 +75,30 @@
     return field[y * cols + x];
   }
 
-  function addBump(cx, cy, amount, radius) {
+  function addCrest(cx, cy, amount, phase) {
     if (!amount) return;
-    var rad = radius || 4.2;
-    var x0 = Math.max(0, Math.floor(cx - rad - 2));
-    var x1 = Math.min(cols - 1, Math.ceil(cx + rad + 2));
-    var y0 = Math.max(0, Math.floor(cy - rad - 2));
-    var y1 = Math.min(rows - 1, Math.ceil(cy + rad + 2));
+    var rad = 5.4;
+    var thick = 3.1;
+    var pad = rad * 1.2 + thick + 2;
+    var x0 = Math.max(0, Math.floor(cx - pad));
+    var x1 = Math.min(cols - 1, Math.ceil(cx + pad));
+    var y0 = Math.max(0, Math.floor(cy - pad));
+    var y1 = Math.min(rows - 1, Math.ceil(cy + pad));
     for (var y = y0; y <= y1; y++) {
       for (var x = x0; x <= x1; x++) {
         var dx = x - cx;
         var dy = y - cy;
         var dist = Math.sqrt(dx * dx + dy * dy);
-        var edge = rad * (0.97 + hash(x, y) * 0.06);
-        if (dist >= edge) continue;
-        var fall = 0.5 + 0.5 * Math.cos((dist / edge) * Math.PI);
+        var ang = Math.atan2(dy, dx);
+        var lobe = Math.sin(ang * 3 + phase) * 0.06 + Math.sin(ang * 4 - phase * 0.7) * 0.035;
+        var edge = rad * (1 + lobe);
+        var u = (dist - edge) / thick;
+        if (u < -1 || u > 1) continue;
+        var fall = Math.cos(u * Math.PI * 0.5);
+        var amp = amount * (1 + 0.2 * Math.sin(ang * 3 + phase * 1.15));
         var i = y * cols + x;
-        height[i] += fall * amount;
-        prev[i] += fall * amount * 0.7;
+        height[i] += fall * amp;
+        prev[i] += fall * amp * 0.8;
       }
     }
   }
@@ -103,24 +108,33 @@
       var source = sources[s];
       var age = now - source.t0;
       while (source.sent < source.gaps.length && age >= source.gaps[source.sent]) {
-        addBump(source.x, source.y, source.amps[source.sent], source.radius);
+        addCrest(source.x, source.y, source.amps[source.sent], source.phase + source.sent * 1.9);
         source.sent++;
       }
       if (source.sent >= source.gaps.length) sources.splice(s, 1);
     }
   }
 
-  function step() {
+  function step(time) {
     var peak = 0;
     var w = cols;
     for (var y = 0; y < rows; y++) {
+      var ay = (y / rows) * Math.PI * 2;
       for (var x = 0; x < w; x++) {
         var i = y * w + x;
         var h = height[i];
+        var ax = (x / cols) * Math.PI * 2;
+        var drift = time * 0.5;
+        var warp = Math.sin(ax * 3 + drift) * 0.5
+          + Math.sin(ay * 4 + drift * 0.8) * 0.34
+          + Math.sin(ax * 2 + ay * 3 - drift) * 0.22;
+        var c2 = waveC2 * (1 + warp * 0.06);
         var lap = sample(height, x - 1, y) + sample(height, x + 1, y) + sample(height, x, y - 1) + sample(height, x, y + 1) - 4 * h;
-        var value = (2 * h - prev[i] + C2 * lap) * DAMP;
-        if (value > 3.2) value = 3.2;
-        else if (value < -3.2) value = -3.2;
+        var edge = Math.min(x, y, w - 1 - x, rows - 1 - y);
+        var absorb = edge < 5 ? 0.9 + edge * 0.02 : 1;
+        var value = (2 * h - prev[i] + c2 * lap) * DAMP * absorb;
+        if (value > 2.4) value = 2.4;
+        else if (value < -2.4) value = -2.4;
         next[i] = value;
         var abs = value < 0 ? -value : value;
         if (abs > peak) peak = abs;
@@ -155,7 +169,8 @@
     if (!running) return;
     drive(now);
     var peak = 0;
-    for (var s = 0; s < SUBSTEPS; s++) peak = step();
+    var time = now * 0.001;
+    for (var s = 0; s < SUBSTEPS; s++) peak = step(time);
     upload();
     if (peak < 0.012 && !sources.length) quiet++;
     else quiet = 0;
@@ -168,13 +183,22 @@
 
   function start(x, y, amp) {
     if (!height) alloc();
+    var count = Math.random() < 0.45 ? 2 : 3;
+    var gaps = [0];
+    var amps = [amp];
+    var cursor = 0;
+    for (var i = 1; i < count; i++) {
+      cursor += 600 + Math.random() * 500;
+      gaps.push(cursor);
+      amps.push(amp * (0.78 + Math.random() * 0.2));
+    }
     sources.push({
       x: x,
       y: y,
       t0: performance.now(),
-      gaps: [0, 520, 1080],
-      amps: [amp, amp * 0.7, amp * 0.46],
-      radius: 6.2,
+      gaps: gaps,
+      amps: amps,
+      phase: Math.random() * Math.PI * 2,
       sent: 0
     });
     quiet = 0;
@@ -234,20 +258,19 @@
       "  return ((t.r * 256.0 + t.g) / 257.0 - 0.5) / uScale;",
       "}",
       "void main() {",
-      "  float h = H(vUv);",
-      "  float hx = H(vUv + vec2(uTexel.x, 0.0)) - H(vUv - vec2(uTexel.x, 0.0));",
-      "  float hy = H(vUv + vec2(0.0, uTexel.y)) - H(vUv - vec2(0.0, uTexel.y));",
-      "  vec3 n = normalize(vec3(-hx * 3.4, -hy * 3.4, 1.0));",
-      "  vec3 light = normalize(vec3(-0.42, -0.66, 0.64));",
+      "  vec2 uv = vec2(vUv.x, 1.0 - vUv.y);",
+      "  vec2 span = uTexel * 2.6;",
+      "  float hx = H(uv + vec2(span.x, 0.0)) - H(uv - vec2(span.x, 0.0));",
+      "  float hy = H(uv + vec2(0.0, span.y)) - H(uv - vec2(0.0, span.y));",
+      "  vec3 n = normalize(vec3(-hx * 1.05, -hy * 1.05, 1.0));",
+      "  vec3 light = normalize(vec3(-0.707, -0.707, 1.05));",
       "  float rel = dot(n, light) - light.z;",
-      "  vec3 hi = vec3(1.0, 0.99, 0.965);",
-      "  vec3 sh = vec3(0.62, 0.73, 0.84);",
-      "  float lit = clamp(rel * 8.2, 0.0, 1.0);",
-      "  float shade = clamp(-rel * 6.2, 0.0, 1.0);",
-      "  float blue = clamp(abs(h) * 0.09, 0.0, 0.16);",
+      "  float lit = smoothstep(0.0, 0.20, rel);",
+      "  float shade = smoothstep(0.0, 0.26, -rel);",
+      "  vec3 hi = vec3(1.0, 0.992, 0.973);",
+      "  vec3 sh = vec3(0.71, 0.79, 0.87);",
       "  vec3 rgb = mix(hi, sh, shade / max(lit + shade, 0.001));",
-      "  rgb = mix(rgb, vec3(0.72, 0.82, 0.92), blue);",
-      "  float a = clamp(lit * 0.7 + shade * 0.58 + blue * 0.35, 0.0, 0.62);",
+      "  float a = clamp(lit * 0.40 + shade * 0.34, 0.0, 0.46);",
       "  outColor = vec4(rgb, a);",
       "}"
     ].join("\n"));
@@ -329,22 +352,21 @@
         for (var y = 0; y < h; y++) {
           for (var x = 0; x < w; x++) {
             var i = y * w + x;
-            var hx = sample(field, x + 1, y) - sample(field, x - 1, y);
-            var hy = sample(field, x, y + 1) - sample(field, x, y - 1);
-            var rel = (-hx * 3.4) * -0.42 + (-hy * 3.4) * -0.66;
-            var lit = rel > 0 ? Math.min(1, rel * 7) : 0;
-            var shade = rel < 0 ? Math.min(1, -rel * 5.4) : 0;
-            var blue = Math.min(0.16, Math.abs(field[i]) * 0.09);
-            var a = Math.min(0.62, lit * 0.7 + shade * 0.58 + blue * 0.35);
+            var hx = sample(field, x + 2, y) - sample(field, x - 2, y);
+            var hy = sample(field, x, y + 2) - sample(field, x, y - 2);
+            var rel = (-hx * 1.05) * -0.707 + (-hy * 1.05) * -0.707;
+            var lit = rel > 0 ? Math.min(1, rel / 0.2) : 0;
+            var shade = rel < 0 ? Math.min(1, -rel / 0.26) : 0;
+            var a = Math.min(0.46, lit * 0.4 + shade * 0.34);
             var o = i * 4;
             if (shade > lit) {
-              px[o] = 158;
-              px[o + 1] = 186;
-              px[o + 2] = 214;
+              px[o] = 181;
+              px[o + 1] = 201;
+              px[o + 2] = 222;
             } else {
               px[o] = 255;
-              px[o + 1] = 252;
-              px[o + 2] = 246;
+              px[o + 1] = 253;
+              px[o + 2] = 248;
             }
             px[o + 3] = (a * 255) | 0;
           }
