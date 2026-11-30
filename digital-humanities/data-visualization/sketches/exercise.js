@@ -82,6 +82,7 @@ let grayMarkerColor;
 
 // Interaction
 let hoveredDataIndex = -1;
+let pinnedDataIndex = -1;
 
 // Filter Logic
 let activeFilterIndex = -1;
@@ -199,47 +200,55 @@ function getGrayscaleColor(p5Color) { /* ... Same ... */ let r=red(p5Color);let 
 // --- Draw function ---
 function draw() {
     background(backgroundColor);
+    if (typeof publishSketchReady === 'function') publishSketchReady('exercise');
 
     if (typeof barWidth === 'undefined' || barWidth <= 0 ) { return; }
     if (dailyData.length === 0 && typeof minCalories === 'undefined') { /* Error msg */ return; }
 
     drawChartAxes();
 
-    // --- Draw Daily Visual Elements ---
-    hoveredDataIndex = -1;
-    let xStepInteraction = chartWidth / (dailyData.length > 1 ? dailyData.length : 1);
-
     if (dailyData.length > 0) {
         for (let i = 0; i < dailyData.length; i++) {
-            let day = dailyData[i];
-            let x = mapIndexToX(i);
-            if (isNaN(x)) continue;
-
-            drawDailyVisual(day); // Highlight logic inside
-
-            // Hover Check
-            if (mouseX >= x - xStepInteraction / 2 && mouseX < x + xStepInteraction / 2 &&
-                mouseY >= chartStartY && mouseY <= chartStartY + chartHeight)
-            { hoveredDataIndex = i; }
+            drawDailyVisual(dailyData[i]);
         }
     }
 
-    // --- Draw Hover Indicators ---
-    if (hoveredDataIndex !== -1) {
-        let xHover = mapIndexToX(hoveredDataIndex);
-        if (!isNaN(xHover)) { /* Draw vertical line */
-             push(); stroke(50, 50, 50, 180); strokeWeight(2); line(xHover, chartStartY, xHover, chartStartY + chartHeight); pop();
-        }
-    }
+    hoveredDataIndex = exerciseIndexAt(mouseX, mouseY);
+    cursor(hoveredDataIndex !== -1 ? 'pointer' : 'default');
+    if (pinnedDataIndex !== -1) drawExerciseGuide(pinnedDataIndex);
+    if (hoveredDataIndex !== -1 && hoveredDataIndex !== pinnedDataIndex) drawExerciseGuide(hoveredDataIndex);
 
     // --- Draw Legend & Filter Options ---
     drawLegend();
     drawFilterOptions(); // Draw the filter UI
 
-    // --- Draw Tooltip ---
-    if (hoveredDataIndex !== -1 && hoveredDataIndex < dailyData.length) {
-        drawTooltip(dailyData[hoveredDataIndex]);
+    let detailIndex = hoveredDataIndex !== -1 ? hoveredDataIndex : pinnedDataIndex;
+    if (detailIndex !== -1 && detailIndex < dailyData.length) {
+        if (hoveredDataIndex === -1) drawTooltip(dailyData[detailIndex], { x: mapIndexToX(detailIndex), y: chartStartY + 36 });
+        else drawTooltip(dailyData[detailIndex]);
     }
+}
+
+function drawExerciseGuide(index) {
+    let xHover = mapIndexToX(index);
+    if (isNaN(xHover)) return;
+    push();
+    stroke(50, 50, 50, 180);
+    strokeWeight(2);
+    line(xHover, chartStartY, xHover, chartStartY + chartHeight);
+    pop();
+}
+
+function exerciseIndexAt(px, py) {
+    if (!dailyData.length || !(chartWidth > 0)) return -1;
+    if (px < chartStartX || px > chartStartX + chartWidth || py < chartStartY || py > chartStartY + chartHeight) return -1;
+    let xStep = chartWidth / (dailyData.length > 1 ? dailyData.length : 1);
+    for (let i = 0; i < dailyData.length; i++) {
+        let x = mapIndexToX(i);
+        if (isNaN(x)) continue;
+        if (px >= x - xStep / 2 && px < x + xStep / 2) return i;
+    }
+    return -1;
 }
 
 
@@ -369,7 +378,30 @@ function drawFilterOptions() {
 }
 
 // --- mousePressed ---
-function mousePressed() { /* ... Same as before ... */ for (let box of filterOptionBoxes) { if (mouseX >= box.x && mouseX <= box.x + box.w && mouseY >= box.y && mouseY <= box.y + box.h) { if (activeFilterIndex === box.index) { activeFilterIndex = -1; } else { activeFilterIndex = box.index; } console.log("Active filter index:", activeFilterIndex); return; } } }
+function hitExerciseFilter(px, py) {
+    for (let box of filterOptionBoxes) {
+        if (px >= box.x && px <= box.x + box.w && py >= box.y && py <= box.y + box.h) return box;
+    }
+    return null;
+}
+
+function mousePressed() {
+    let box = hitExerciseFilter(mouseX, mouseY);
+    if (!box) return;
+    if (activeFilterIndex === box.index) activeFilterIndex = -1;
+    else activeFilterIndex = box.index;
+    console.log("Active filter index:", activeFilterIndex);
+}
+
+function mouseClicked(event) {
+    if (typeof sketchEventOnCanvas === 'function' && !sketchEventOnCanvas(event)) return;
+    if (typeof RIGHT !== 'undefined' && mouseButton === RIGHT) return;
+    let point = (typeof sketchEventPoint === 'function') ? sketchEventPoint(event) : { x: mouseX, y: mouseY };
+    if (hitExerciseFilter(point.x, point.y)) return;
+    let hit = exerciseIndexAt(point.x, point.y);
+    if (hit === -1 || hit === pinnedDataIndex) pinnedDataIndex = -1;
+    else pinnedDataIndex = hit;
+}
 
 // --- Legend drawing function (Increased Spacing) ---
 function drawLegend() {
@@ -422,7 +454,7 @@ function drawLegend() {
 
     fill(0); textSize(legendSectionTitleSize); textAlign(LEFT, TOP);
     text("Interaction:", 0, y); y += titleSpacing * 0.85; textSize(legendRegularTextSize);
-    text("Hover chart for details.", indent, y); y += lineSpacing;
+    text("Hover or tap a day.", indent, y); y += lineSpacing;
     text("Click options below chart", indent, y); y += lineSpacing * 0.85;
     text("to highlight (others gray).", indent + 10, y);
 
@@ -431,9 +463,11 @@ function drawLegend() {
 
 
 // --- Tooltip drawing function ---
-function drawTooltip(data) { /* ... Same as before ... */
+function drawTooltip(data, anchor) {
      const lines = [ `Date: ${data.date}`, `Mood: ${data.mood.toFixed(1)} / 10`, `Exercise: ${data.exerciseH.toFixed(1)} h`, `Consumed: ${data.consumption} kcal`, `Intake: ${data.intake} kcal` ];
-    textSize(tooltipTextSize); let maxWidth = 0; for (const line of lines) { maxWidth = max(maxWidth, textWidth(line)); } let textHeight = (lines.length -1) * tooltipLineHeight + tooltipTextSize; let tooltipWidth = maxWidth + 2 * tooltipPadding; let tooltipHeight = textHeight + 2 * tooltipPadding; let tooltipX = mouseX + 15; let tooltipY = mouseY - tooltipHeight - 5; if (tooltipY < 10) { tooltipY = mouseY + 15; } if (tooltipX + tooltipWidth > width - 10) { tooltipX = mouseX - tooltipWidth - 15; } if (tooltipX < 10) { tooltipX = 10; } if (tooltipY + tooltipHeight > height - 10) { tooltipY = height - 10 - tooltipHeight; }
+    textSize(tooltipTextSize); let maxWidth = 0; for (const line of lines) { maxWidth = max(maxWidth, textWidth(line)); } let textHeight = (lines.length -1) * tooltipLineHeight + tooltipTextSize; let tooltipWidth = maxWidth + 2 * tooltipPadding; let tooltipHeight = textHeight + 2 * tooltipPadding;
+    let ax = anchor ? anchor.x : mouseX; let ay = anchor ? anchor.y : mouseY;
+    let tooltipX = ax + 15; let tooltipY = ay - tooltipHeight - 5; if (tooltipY < 10) { tooltipY = ay + 15; } if (tooltipX + tooltipWidth > width - 10) { tooltipX = ax - tooltipWidth - 15; } if (tooltipX < 10) { tooltipX = 10; } if (tooltipY + tooltipHeight > height - 10) { tooltipY = height - 10 - tooltipHeight; }
     fill(50, 50, 50, 220); noStroke(); rect(tooltipX, tooltipY, tooltipWidth, tooltipHeight, 4);
     fill(255); textSize(tooltipTextSize); textAlign(LEFT, TOP); for (let i = 0; i < lines.length; i++) { text(lines[i], tooltipX + tooltipPadding, tooltipY + tooltipPadding + i * tooltipLineHeight); }
 }

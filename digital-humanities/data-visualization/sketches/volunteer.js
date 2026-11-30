@@ -66,6 +66,7 @@ let allDayData = [];
 let filteredDayData = [];
 let dayRipples = [];
 let hoveredData = null;
+let pinnedDayId = null;
 let volunteeringColor;
 let desiredCellWidth = 110;
 let desiredCellHeight = 110;
@@ -249,26 +250,33 @@ function drawLegend() {
 function draw() {
     try {
         background(backgroundColor); // *** USE NEW BACKGROUND COLOR ***
+        if (typeof publishSketchReady === 'function') publishSketchReady('volunteer');
         hoveredData = null;
+        let dayPointer = false;
+        let pinnedRipple = null;
         drawLegend();
         if (dayRipples.length === 0 && filteredDayData.length === 0) {
             fill(100); textAlign(CENTER, CENTER); textSize(16);
             let messageY = (height + legendHeight + 30 + textPadding) / 2;
             text("No data to display based on current filter.", width / 2, messageY);
+            cursor('default');
             return;
         }
         for (let i = 0; i < dayRipples.length; i++) {
             let ripple = dayRipples[i];
             if (!ripple || typeof ripple.update !== 'function' || typeof ripple.display !== 'function') { continue; }
+            let over = rippleContains(ripple, mouseX, mouseY);
+            let held = pinnedDayId !== null && ripple.dayData && ripple.dayData.id === pinnedDayId;
+            if (over) { hoveredData = ripple.dayData; dayPointer = true; }
+            if (held) pinnedRipple = ripple;
+            ripple.isHovered = over || held;
             ripple.update();
             ripple.display();
-            const hoverCheckWidth = desiredCellWidth; const hoverCheckHeight = desiredCellHeight + dateLabelHeight;
-            const hoverCheckX = ripple.cx - hoverCheckWidth / 2; const hoverCheckY = ripple.cy - desiredCellHeight / 2;
-            if (mouseX >= hoverCheckX && mouseX <= hoverCheckX + hoverCheckWidth && mouseY >= hoverCheckY && mouseY <= hoverCheckY + hoverCheckHeight) {
-                hoveredData = ripple.dayData; ripple.isHovered = true;
-            } else { ripple.isHovered = false; }
         }
-        if (hoveredData) { drawTooltip(hoveredData); }
+        if (pinnedDayId !== null && !pinnedRipple) pinnedDayId = null;
+        cursor(dayPointer ? 'pointer' : 'default');
+        if (hoveredData) drawTooltip(hoveredData);
+        else if (pinnedRipple) drawTooltip(pinnedRipple.dayData, { x: pinnedRipple.cx, y: pinnedRipple.cy });
     } catch (error) { console.error("Error during draw loop:", error); noLoop(); }
 }
 
@@ -281,4 +289,51 @@ class DayRipple {
 } // --- End of DayRipple Class ---
 
 // --- Draw Tooltip (Identical) ---
-function drawTooltip(data) { if (!data || typeof data.mood !== 'number' || typeof data.volunteering !== 'number' || !data.date) { return; } const tooltipPadding = 10; const lineHeight = 16; const textContent = [ `Date: ${data.date}`, `Mood: ${data.mood.toFixed(1)} / 10`, `Volunteering: ${data.volunteering.toFixed(1)} h` ]; textFont('Arial', 12); let tooltipWidth = 0; textContent.forEach(line => { tooltipWidth = max(tooltipWidth, textWidth(line)); }); tooltipWidth += tooltipPadding * 2; const tooltipHeight = textContent.length * lineHeight + tooltipPadding * 2 - (lineHeight - 12); let tx = mouseX + 20; let ty = mouseY + 20; if (tx + tooltipWidth > width - textPadding) { tx = mouseX - tooltipWidth - 20; } if (ty + tooltipHeight > height - textPadding) { ty = mouseY - tooltipHeight - 20; } tx = max(textPadding, tx); ty = max(textPadding, ty); noStroke(); fill(0, 0, 0, 210); rect(tx, ty, tooltipWidth, tooltipHeight, 5); fill(255); textAlign(LEFT, TOP); for (let i = 0; i < textContent.length; i++) { text(textContent[i], tx + tooltipPadding, ty + tooltipPadding + i * lineHeight); } } // End drawTooltip
+function rippleContains(ripple, px, py) {
+  if (!ripple) return false;
+  const hoverCheckWidth = desiredCellWidth;
+  const hoverCheckHeight = desiredCellHeight + dateLabelHeight;
+  const hoverCheckX = ripple.cx - hoverCheckWidth / 2;
+  const hoverCheckY = ripple.cy - desiredCellHeight / 2;
+  return px >= hoverCheckX && px <= hoverCheckX + hoverCheckWidth && py >= hoverCheckY && py <= hoverCheckY + hoverCheckHeight;
+}
+
+function mouseClicked(event) {
+  if (typeof sketchEventOnCanvas === 'function' && !sketchEventOnCanvas(event)) return;
+  if (typeof RIGHT !== 'undefined' && mouseButton === RIGHT) return;
+  let point = (typeof sketchEventPoint === 'function') ? sketchEventPoint(event) : { x: mouseX, y: mouseY };
+  let hit = null;
+  for (let i = 0; i < dayRipples.length; i++) {
+    if (rippleContains(dayRipples[i], point.x, point.y)) { hit = dayRipples[i].dayData; break; }
+  }
+  if (!hit || hit.id === pinnedDayId) pinnedDayId = null;
+  else pinnedDayId = hit.id;
+}
+
+function drawTooltip(data, anchor) {
+  if (!data || typeof data.mood !== 'number' || typeof data.volunteering !== 'number' || !data.date) return;
+  const tooltipPadding = 10;
+  const lineHeight = 16;
+  const textContent = [ `Date: ${data.date}`, `Mood: ${data.mood.toFixed(1)} / 10`, `Volunteering: ${data.volunteering.toFixed(1)} h` ];
+  textFont('Arial', 12);
+  let tooltipWidth = 0;
+  textContent.forEach(line => { tooltipWidth = max(tooltipWidth, textWidth(line)); });
+  tooltipWidth += tooltipPadding * 2;
+  const tooltipHeight = textContent.length * lineHeight + tooltipPadding * 2 - (lineHeight - 12);
+  const ax = anchor ? anchor.x : mouseX;
+  const ay = anchor ? anchor.y : mouseY;
+  let tx = ax + 20;
+  let ty = ay + 20;
+  if (tx + tooltipWidth > width - textPadding) tx = ax - tooltipWidth - 20;
+  if (ty + tooltipHeight > height - textPadding) ty = ay - tooltipHeight - 20;
+  tx = max(textPadding, tx);
+  ty = max(textPadding, ty);
+  noStroke();
+  fill(0, 0, 0, 210);
+  rect(tx, ty, tooltipWidth, tooltipHeight, 5);
+  fill(255);
+  textAlign(LEFT, TOP);
+  for (let i = 0; i < textContent.length; i++) {
+    text(textContent[i], tx + tooltipPadding, ty + tooltipPadding + i * lineHeight);
+  }
+}

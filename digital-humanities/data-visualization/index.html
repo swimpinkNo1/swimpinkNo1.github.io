@@ -11,14 +11,20 @@
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600&family=Space+Mono&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="../../style.css?v=brand-20261124">
 <link rel="stylesheet" href="../../mobile.css?v=touch-20261126">
-<link rel="stylesheet" href="ripples.css?v=20261130c">
+<link rel="stylesheet" href="ripples.css?v=20261130d">
+<link rel="preload" href="vendor/p5.min.js" as="script">
 <script>
 window.addEventListener("message", function (event) {
   if (event.origin !== location.origin) return;
   var data = event.data;
   if (!data || data.source !== "ripples-sketch") return;
   var frame = document.querySelector('iframe[data-sketch="' + data.id + '"]');
-  if (!frame || !(data.height > 80) || data.height > 20000) return;
+  if (!frame) return;
+  if (data.ready === true) {
+    var shell = frame.closest(".sketch-frame");
+    if (shell) shell.classList.add("is-ready");
+  }
+  if (!(data.height > 80) || data.height > 20000) return;
   frame.style.height = Math.ceil(data.height) + "px";
 });
 </script>
@@ -153,21 +159,29 @@ window.addEventListener("message", function (event) {
 
     <figure class="piece">
       <div class="sketch-frame">
-        <iframe data-sketch="collection" title="Daily mood squares and activity ripples" src="sketches/collection.html" loading="lazy"></iframe>
+        <p class="sketch-affordance" id="collection-hint">Interactive · hover or tap a day</p>
+        <div class="sketch-stage">
+          <p class="sketch-status" role="status">Loading interactive chart…</p>
+          <iframe data-sketch="collection" title="Daily mood squares and activity ripples" aria-describedby="collection-hint" src="sketches/collection.html" loading="lazy"></iframe>
+        </div>
       </div>
       <figcaption>
         <span>P5.JS · ALL ACTIVITIES</span>
-        <p>Each day is a square coloured by mood. The ripples inside count the hours of each activity. Hover a square for the day, or use the buttons to highlight mood, sleep, sunbathing or study.</p>
+        <p>Each day is a square coloured by mood. The ripples inside count the hours of each activity. Hover or tap a square to read the day, or use the buttons to highlight mood, sleep, sunbathing or study.</p>
       </figcaption>
     </figure>
 
     <figure class="piece">
       <div class="sketch-frame">
-        <iframe data-sketch="diet" title="Diet, calories and mood donuts" src="sketches/diet.html" loading="lazy"></iframe>
+        <p class="sketch-affordance" id="diet-hint">Interactive · hover or tap a day</p>
+        <div class="sketch-stage">
+          <p class="sketch-status" role="status">Loading interactive chart…</p>
+          <iframe data-sketch="diet" title="Diet, calories and mood donuts" aria-describedby="diet-hint" src="sketches/diet.html" loading="lazy"></iframe>
+        </div>
       </div>
       <figcaption>
         <span>P5.JS · DIET AND EMOTIONS</span>
-        <p>A calendar of donuts. Size is calories, colour is mood, and hovering a day fills the ring by how long I spent eating or cooking.</p>
+        <p>A calendar of donuts. Size is calories, colour is mood, and the ring fills by how long I spent eating or cooking. Hover or tap a day to hold that fill and the details.</p>
       </figcaption>
     </figure>
 
@@ -189,21 +203,29 @@ window.addEventListener("message", function (event) {
 
     <figure class="piece">
       <div class="sketch-frame">
-        <iframe data-sketch="exercise" title="Exercise, calories and mood" src="sketches/exercise.html" loading="lazy"></iframe>
+        <p class="sketch-affordance" id="exercise-hint">Interactive · hover or tap a day</p>
+        <div class="sketch-stage">
+          <p class="sketch-status" role="status">Loading interactive chart…</p>
+          <iframe data-sketch="exercise" title="Exercise, calories and mood" aria-describedby="exercise-hint" src="sketches/exercise.html" loading="lazy"></iframe>
+        </div>
       </div>
       <figcaption>
         <span>P5.JS · EXERCISE AND EMOTION</span>
-        <p>Bar height is hours of exercise and bar colour is mood. Crosses mark calories consumed and circles mark calories eaten. Hover for a day, or click a filter to grey out the rest.</p>
+        <p>Bar height is hours of exercise and bar colour is mood. Crosses mark calories consumed and circles mark calories eaten. Hover or tap a day for the numbers, or click a filter to grey out the rest.</p>
       </figcaption>
     </figure>
 
     <figure class="piece">
       <div class="sketch-frame">
-        <iframe data-sketch="volunteer" title="Volunteering ripples and mood" src="sketches/volunteer.html" loading="lazy"></iframe>
+        <p class="sketch-affordance" id="volunteer-hint">Interactive · hover or tap a day</p>
+        <div class="sketch-stage">
+          <p class="sketch-status" role="status">Loading interactive chart…</p>
+          <iframe data-sketch="volunteer" title="Volunteering ripples and mood" aria-describedby="volunteer-hint" src="sketches/volunteer.html" loading="lazy"></iframe>
+        </div>
       </div>
       <figcaption>
         <span>P5.JS · VOLUNTEERING AND MOOD</span>
-        <p>Each day is a mood-coloured shape. Black lines follow the mood score, and purple lines appear on days with volunteering. The button keeps only those days.</p>
+        <p>Each day is a mood-coloured shape. Black lines follow the mood score, and purple lines appear on days with volunteering. Hover or tap a day for the numbers. The button keeps only those days.</p>
       </figcaption>
     </figure>
 
