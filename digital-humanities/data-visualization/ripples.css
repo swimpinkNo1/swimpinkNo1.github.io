@@ -44,7 +44,7 @@ body.behavioral-ripples h3 {
   height: 100%;
   pointer-events: none;
   z-index: 6;
-  filter: blur(12px);
+  filter: blur(16px);
 }
 
 .water-svg {
@@ -371,6 +371,6 @@ body.behavioral-ripples footer .copyright {
   }
 
   #water-glow {
-    filter: blur(11px);
+    filter: blur(16px);
   }
 }

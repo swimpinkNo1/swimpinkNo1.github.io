@@ -183,6 +183,7 @@
     var gh = glow.height;
     var glowData = glowCtx.createImageData(gw, gh);
     var gpx = glowData.data;
+    var glowCeil = window.innerWidth < 720 ? 118 : 210;
     for (var y = 0; y < rows; y++) {
       for (var x = 0; x < cols; x++) {
         var i = y * cols + x;
@@ -207,19 +208,18 @@
         data[o + 2] = 128;
         data[o + 3] = 255;
 
-        var slope = Math.hypot(dx, dy);
         var lift = h > 0 ? h : 0;
-        if (slope < 1.2 && lift < 3) continue;
-        var shimmer = 0.75 + 0.25 * Math.sin(now * 0.006 + noise[i] * 8);
-        var alpha = Math.min(160, slope * 1.7 + lift * 0.35) * shimmer;
-        if (alpha < 8) continue;
+        var depth = h < 0 ? -h : 0;
+        var light = depth * 1.7 + lift * 3.1;
+        if (light < 5) continue;
+        var alpha = Math.min(255, light * 2.05);
         var screenX = rect.left + ((x + 0.5) / cols) * pageW;
         var screenY = rect.top + ((y + 0.5) / rows) * pageH;
         if (screenX < -20 || screenY < -20 || screenX > window.innerWidth + 20 || screenY > window.innerHeight + 20) continue;
         var gx = (screenX / window.innerWidth) * gw;
         var gy = (screenY / window.innerHeight) * gh;
-        var hot = lift > 8;
-        stamp(gpx, gw, gh, gx, gy, alpha, hot ? 214 : 96, hot ? 232 : 168, 255);
+        var band = Math.min(1, lift / 20);
+        stamp(gpx, gw, gh, gx, gy, alpha, 78 + band * 78, 164 + band * 40, 255, glowCeil);
       }
     }
     mapCtx.putImageData(mapData, 0, 0);
@@ -230,21 +230,25 @@
     return peak;
   }
 
-  function stamp(pixels, width, height, gx, gy, alpha, red, green, blue) {
-    var x0 = Math.max(0, Math.floor(gx - 1));
-    var x1 = Math.min(width - 1, Math.ceil(gx + 1));
-    var y0 = Math.max(0, Math.floor(gy - 1));
-    var y1 = Math.min(height - 1, Math.ceil(gy + 1));
+  function stamp(pixels, width, height, gx, gy, alpha, red, green, blue, ceil) {
+    var radius = 2.6;
+    var x0 = Math.max(0, Math.floor(gx - radius));
+    var x1 = Math.min(width - 1, Math.ceil(gx + radius));
+    var y0 = Math.max(0, Math.floor(gy - radius));
+    var y1 = Math.min(height - 1, Math.ceil(gy + radius));
     for (var y = y0; y <= y1; y++) {
       for (var x = x0; x <= x1; x++) {
         var p = (y * width + x) * 4;
-        var weight = 1 - Math.min(1, Math.hypot(x - gx, y - gy) / 1.15);
+        var weight = 1 - Math.min(1, Math.hypot(x - gx, y - gy) / radius);
         if (weight <= 0) continue;
         var a = alpha * weight;
-        pixels[p] = red;
-        pixels[p + 1] = green;
-        pixels[p + 2] = blue;
-        pixels[p + 3] = Math.min(255, pixels[p + 3] + a);
+        var nextA = Math.min(ceil, pixels[p + 3] + a);
+        if (nextA <= pixels[p + 3]) continue;
+        var mix = a / nextA;
+        pixels[p] = pixels[p] * (1 - mix) + red * mix;
+        pixels[p + 1] = pixels[p + 1] * (1 - mix) + green * mix;
+        pixels[p + 2] = pixels[p + 2] * (1 - mix) + blue * mix;
+        pixels[p + 3] = nextA;
       }
     }
   }
@@ -332,9 +336,9 @@
         var dpr = glow.width / window.innerWidth;
         var radius = Math.min(window.innerWidth, window.innerHeight) * 0.09 * dpr;
         var gradient = glowCtx.createRadialGradient(x * dpr, y * dpr, 0, x * dpr, y * dpr, radius);
-        var alpha = (1 - t) * 0.45;
-        gradient.addColorStop(0, "rgba(186, 220, 255, " + alpha + ")");
-        gradient.addColorStop(0.55, "rgba(80, 140, 220, " + alpha * 0.35 + ")");
+        var alpha = (1 - t) * 0.62;
+        gradient.addColorStop(0, "rgba(176, 214, 255, " + alpha + ")");
+        gradient.addColorStop(0.55, "rgba(120, 180, 245, " + alpha * 0.5 + ")");
         gradient.addColorStop(1, "rgba(21, 76, 180, 0)");
         glowCtx.fillStyle = gradient;
         glowCtx.beginPath();
