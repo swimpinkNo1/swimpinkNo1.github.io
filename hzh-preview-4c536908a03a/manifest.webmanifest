@@ -1,6 +1,6 @@
 {
-  "name": "话中话",
-  "short_name": "话中话",
+  "name": "Huazhonghua",
+  "short_name": "Huazhonghua",
   "description": "A quiet teleprompter. Your videos stay on this device.",
   "start_url": "./",
   "scope": "./",
