@@ -11,6 +11,7 @@ if(!p){document.querySelector('#title').textContent='Case file unavailable';docu
   const films=document.createElement('section');films.className='case-films';films.setAttribute('aria-label','Project films');
   const eyebrow=document.createElement('p');eyebrow.className='label';eyebrow.textContent='THE FILMS / '+String(p.videos.length).padStart(2,'0');films.append(eyebrow);
   const filmsGrid=document.createElement('div');filmsGrid.className='case-films-grid';films.append(filmsGrid);
+  if(p.videos.length===1)filmsGrid.classList.add('case-films-grid--single');
   const isMp4=video=>video.type==='mp4'||/\.mp4($|\?)/i.test(video.src||'');
   p.videos.forEach((video,i)=>{
    const figure=document.createElement('figure'),heading=document.createElement('h2'),caption=document.createElement('figcaption'),link=document.createElement('a');
@@ -30,7 +31,7 @@ if(!p){document.querySelector('#title').textContent='Case file unavailable';docu
     if(video.poster){
      media=document.createElement('button');media.type='button';media.className='film-facade';media.setAttribute('aria-label','Play '+video.title);
      const poster=document.createElement('img');poster.src=video.poster;poster.alt=video.title;poster.loading='lazy';
-     const play=document.createElement('span');play.className='film-play';play.setAttribute('aria-hidden','true');
+     const play=document.createElement('span');play.className='film-play';if(id==='pulmicort')play.classList.add('film-play--table');play.setAttribute('aria-hidden','true');
      media.append(poster,play);
      media.addEventListener('click',()=>{
       const frame=createEmbed();
