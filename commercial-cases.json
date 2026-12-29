@@ -373,6 +373,20 @@
         "type": "p",
         "text": "OUTCOME\nThe campaign successfully introduced Rogaine to the Chinese market as a credible, science-led brand. The 8-week challenge generated strong engagement, media visibility, and positive client feedback, establishing Minoxidil as a household term associated with professional hair regrowth."
       }
+    ],
+    "videos": [
+      {
+        "title": "Rogaine — China Launch Product Film",
+        "type": "mp4",
+        "src": "assets/commercial/videos/rogaine-product-intro.mp4",
+        "poster": "assets/commercial/videos/rogaine-product-intro-poster.jpg",
+        "description": "Product launch commercial introducing Rogaine (培健) to mainland China. Blending 3D follicle animations with live-action application, it highlights FDA-approved 5% Minoxidil, Tricho-Prime technology, and visible results in as little as 8 weeks ahead of the brand’s China overseas flagship launch."
+      },
+      {
+        "title": "Rogaine — 8-Week Hair Regrowth Challenge Teaser",
+        "src": "https://player.xinpianchang.com/?aid=11051185&mid=P8pvbQY1mn2Q306X",
+        "description": "Pre-launch viral teaser film created for the “8-Week Hair Regrowth Challenge”, building early social momentum and public anticipation around real-participant regrowth stories."
+      }
     ]
   },
   "social-content": {
