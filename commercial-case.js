@@ -10,12 +10,30 @@ if(!p){document.querySelector('#title').textContent='Case file unavailable';docu
  if(p.videos?.length){
   const films=document.createElement('section');films.className='case-films';films.setAttribute('aria-label','Project films');
   const eyebrow=document.createElement('p');eyebrow.className='label';eyebrow.textContent='THE FILMS / '+String(p.videos.length).padStart(2,'0');films.append(eyebrow);
+  const isMp4=video=>video.type==='mp4'||/\.mp4($|\?)/i.test(video.src||'');
   p.videos.forEach((video,i)=>{
-   const figure=document.createElement('figure'),heading=document.createElement('h2'),frame=document.createElement('iframe'),caption=document.createElement('figcaption'),link=document.createElement('a');
+   const figure=document.createElement('figure'),heading=document.createElement('h2'),caption=document.createElement('figcaption'),link=document.createElement('a');
    heading.textContent=String(i+1).padStart(2,'0')+' / '+video.title;
-   frame.src=video.src;frame.title=video.title;frame.loading='lazy';frame.allow='fullscreen';frame.allowFullscreen=true;frame.setAttribute('allowfullscreen','');
-   link.href=video.src;link.target='_blank';link.rel='noopener';link.textContent='Open video in a new tab ↗';caption.append(link);figure.append(heading,frame,caption);films.append(figure);
+   let media;
+   if(isMp4(video)){
+    media=document.createElement('video');
+    media.controls=true;media.playsInline=true;media.setAttribute('playsinline','');media.preload='metadata';
+    media.src=video.src;if(video.poster)media.poster=video.poster;
+    media.setAttribute('aria-label',video.title);
+   }else{
+    media=document.createElement('iframe');
+    media.src=video.src;media.title=video.title;media.loading='lazy';media.allow='fullscreen';media.allowFullscreen=true;media.setAttribute('allowfullscreen','');
+   }
+   link.href=video.src;link.target='_blank';link.rel='noopener';link.textContent='Open video in a new tab ↗';caption.append(link);
+   figure.append(heading);
+   if(video.description){const desc=document.createElement('p');desc.className='film-desc';desc.textContent=video.description;figure.append(desc);}
+   figure.append(media,caption);films.append(figure);
   });gallery.after(films);
-  document.querySelector('main > .source-note').textContent='Original artwork and case descriptions from YH’s previous portfolio. Films are embedded from Xinpianchang.';
+  const hasLocal=p.videos.some(isMp4),hasEmbed=p.videos.some(video=>!isMp4(video));
+  document.querySelector('main > .source-note').textContent=hasLocal&&hasEmbed
+   ?'Original artwork and case descriptions from YH’s previous portfolio. Project films include archived commercial footage and Xinpianchang embeds.'
+   :hasLocal
+    ?'Original artwork and case descriptions from YH’s previous portfolio. Project films include archived commercial footage.'
+    :'Original artwork and case descriptions from YH’s previous portfolio. Films are embedded from Xinpianchang.';
  }
 }
